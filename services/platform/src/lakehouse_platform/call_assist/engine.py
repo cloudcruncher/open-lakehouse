@@ -51,6 +51,7 @@ TOOL_CALLS = Counter("assist_tool_calls_total", "Tool calls made by the engine",
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 PRIORITY = {"guard": 0, "compliance": 1, "action": 2, "identity": 3, "insight": 4, "status": 5, "summary": 6}
 FRESH_RETRIES = 3  # the customer may be calling about something that happened seconds ago
+FRESH_WAIT_S = 30.0  # keep looking this long for it: CDC lag reached 10 s after chaos (e2e 2026-11-30); SLO is 60 s
 
 
 @dataclass
@@ -496,7 +497,9 @@ class CallSession:
         """Recent transactions; if the caller named an amount we can't see yet, wait for the stream."""
         cid = self.customer["customer_id"]
         res = None
-        for attempt in range(FRESH_RETRIES):
+        delay = self.fresh_retry_delay_s
+        attempts = max(FRESH_RETRIES, int(FRESH_WAIT_S // delay) + 1) if delay > 0 else FRESH_RETRIES
+        for attempt in range(attempts):
             res = await self._tool(
                 "get_recent_transactions", {"customer_id": cid, "days": days, "limit": 30}, u, received
             )
@@ -504,7 +507,7 @@ class CallSession:
                 return res
             if any(abs(Decimal(str(t["amount"]))) in want for t in res["transactions"]):
                 return res
-            if attempt < FRESH_RETRIES - 1:
+            if attempt < attempts - 1:
                 await self.emit({"type": "status", "text": "Waiting for the latest transactions to arrive…"})
                 await asyncio.sleep(self.fresh_retry_delay_s)
         return res
