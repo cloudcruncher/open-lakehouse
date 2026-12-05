@@ -2,7 +2,7 @@
 # dependencies at run time (reproducible, works air-gapped, and a supply-chain change
 # is a reviewed image rebuild rather than a surprise). Each jar is checked against the
 # SHA-1 Maven Central publishes; Python dependencies are installed from hashes.
-FROM apache/spark:3.5.9-java17-python3
+FROM apache/spark:3.5.10-java17-python3
 
 ARG ICEBERG_VERSION=1.11.0
 ARG PG_JDBC_VERSION=42.7.13
